@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Trading Journal V12</title>
+<title>Trading Journal V13</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#03070d;color:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-x:hidden}
@@ -660,7 +660,7 @@ document.addEventListener("click",e=>{
   if(pairDropdownOpen&&picker&&!picker.contains(e.target))closePairDropdown();
 });
 
-renderPairChoices();pickSide();show("home");
+renderPairChoices();pickSide();
 
 window.addEventListener("storage",()=>{
   trades=JSON.parse(localStorage.trades||"[]");transactions=JSON.parse(localStorage.transactions||"[]");recentPairs=JSON.parse(localStorage.recentPairs||"[]");customPairs=JSON.parse(localStorage.customPairs||"[]");renderPairChoices();render();
@@ -682,7 +682,8 @@ function setJournalMonth(key){
 function renderJournalMonthSummary(){
   const sel=document.getElementById('journalMonthSelect');
   if(!sel) return;
-  const keys=[...new Set([isoLocal(new Date()).slice(0,7),...transactions.map(x=>(x.date||'').slice(0,7)).filter(x=>/^\d{4}-\d{2}$/.test(x))])].sort().reverse();
+  const keys=[...new Set([isoLocal(new Date()).slice(0,7),...trades.map(t=>tradeDate(t).slice(0,7)),...transactions.map(x=>(x.date||'').slice(0,7))].filter(x=>/^\d{4}-\d{2}$/.test(x)))].sort().reverse();
+  if(!keys.length) keys.push(isoLocal(new Date()).slice(0,7));
   if(!keys.includes(journalMonth)) journalMonth=keys[0];
   const old=sel.value;
   sel.innerHTML=keys.map(k=>{const [y,m]=k.split('-').map(Number);return `<option value="${k}">${monthNames[m-1]} ${y}</option>`}).join('');
@@ -690,8 +691,14 @@ function renderJournalMonthSummary(){
   const monthTx=transactions.filter(x=>(x.date||'').slice(0,7)===journalMonth);
   const dep=monthTx.filter(x=>x.type==='deposit').reduce((a,x)=>a+(Number(x.amount)||0),0);
   const wit=monthTx.filter(x=>x.type==='withdraw').reduce((a,x)=>a+(Number(x.amount)||0),0);
+  const [yy,mm]=journalMonth.split('-').map(Number);
+  const monthEnd=isoLocal(new Date(yy,mm,0));
+  const monthBalance=balanceAtEndOf(monthEnd);
+  const monthPnl=trades.filter(t=>tradeDate(t).slice(0,7)===journalMonth).reduce((a,t)=>a+pnlOf(t),0);
   document.getElementById('depositsTotal').textContent=money(dep);
   document.getElementById('withdrawalsTotal').textContent=money(wit);
+  document.getElementById('remaining').textContent=money(monthBalance);
+  document.getElementById('journalPnl').textContent='P&L за месяц: '+money(monthPnl);
 }
 
 /* ================= TRADING JOURNAL V12 ================= */
@@ -711,8 +718,8 @@ function restoreGoal(i){const g=goalArchive[i];if(!g)return;if(goal)goalArchive.
 function monthKey(d){return (d||'').slice(0,7)}
 function monthLabel(k){const [y,m]=k.split('-').map(Number);return monthNames[m-1]+' '+y}
 function monthlyData(k){const ts=trades.filter(t=>monthKey(tradeDate(t))===k),tx=transactions.filter(x=>monthKey(x.date||'')===k),wins=ts.filter(t=>t.result==='WIN').reduce((s,t)=>s+pnlOf(t),0),losses=ts.filter(t=>t.result==='LOSS').reduce((s,t)=>s+Math.abs(pnlOf(t)),0),dep=tx.filter(x=>x.type==='deposit').reduce((s,x)=>s+(Number(x.amount)||0),0),wit=tx.filter(x=>x.type==='withdraw').reduce((s,x)=>s+(Number(x.amount)||0),0);return {wins,losses,net:wins-losses,dep,wit,count:ts.length}}
-function allMonthKeys(){return [...new Set([...trades.map(t=>monthKey(tradeDate(t))),...transactions.map(x=>monthKey(x.date||''))].filter(x=>/^\d{4}-\d{2}$/.test(x)))].sort().reverse()}
-function renderMonthlyStats(){const sel=document.getElementById('monthStatsSelect'),el=document.getElementById('monthlyStats');if(!sel||!el)return;const keys=allMonthKeys();if(!keys.length){sel.innerHTML='<option value="">Нет данных</option>';el.innerHTML='<div class="empty">Пока нет данных по месяцам</div>';return}const old=sel.value;sel.innerHTML=keys.map(k=>`<option value="${k}">${monthLabel(k)}</option>`).join('');if(keys.includes(old))sel.value=old;const d=monthlyData(sel.value||keys[0]);el.innerHTML=`<div class="month-stat-grid"><div class="summary-box"><div class="muted">Пополнения</div><b class="green">${money(d.dep)}</b></div><div class="summary-box"><div class="muted">Выводы</div><b class="red">${money(d.wit)}</b></div><div class="summary-box"><div class="muted">Прибыль WIN</div><b class="green">${money(d.wins)}</b></div><div class="summary-box"><div class="muted">Убытки LOSS</div><b class="red">${money(d.losses)}</b></div><div class="summary-box"><div class="muted">Чистый P&L</div><b class="${d.net>=0?'green':'red'}">${money(d.net)}</b></div><div class="summary-box"><div class="muted">Количество сделок</div><b>${d.count}</b></div></div>`}
+function allMonthKeys(){const keys=[...new Set([...trades.map(t=>monthKey(tradeDate(t))),...transactions.map(x=>monthKey(x.date||''))].filter(x=>/^\d{4}-\d{2}$/.test(x)))];const now=isoLocal(new Date()).slice(0,7);if(!keys.includes(now))keys.push(now);return keys.sort().reverse()}
+function renderMonthlyStats(){const sel=document.getElementById('monthStatsSelect'),el=document.getElementById('monthlyStats');if(!sel||!el)return;const keys=allMonthKeys();if(!keys.length){const now=isoLocal(new Date()).slice(0,7);keys.push(now)}const old=sel.value;sel.innerHTML=keys.map(k=>`<option value="${k}">${monthLabel(k)}</option>`).join('');if(keys.includes(old))sel.value=old;const d=monthlyData(sel.value||keys[0]);el.innerHTML=`<div class="month-stat-grid"><div class="summary-box"><div class="muted">Пополнения</div><b class="green">${money(d.dep)}</b></div><div class="summary-box"><div class="muted">Выводы</div><b class="red">${money(d.wit)}</b></div><div class="summary-box"><div class="muted">Прибыль WIN</div><b class="green">${money(d.wins)}</b></div><div class="summary-box"><div class="muted">Убытки LOSS</div><b class="red">${money(d.losses)}</b></div><div class="summary-box"><div class="muted">Чистый P&L</div><b class="${d.net>=0?'green':'red'}">${money(d.net)}</b></div><div class="summary-box"><div class="muted">Количество сделок</div><b>${d.count}</b></div></div>`}
 function setChartPeriod(n,el){chartPeriod=n;chartOffset=0;document.querySelectorAll('#chartPeriods button').forEach(b=>b.classList.remove('active'));el.classList.add('active');renderBalanceChart()}
 function moveChartWindow(v){chartOffset=Number(v)||0;renderBalanceChart()}
 function eventList(){const a=[];transactions.forEach(x=>a.push({date:x.date||tradeDate(x),type:x.type==='deposit'?'deposit':'withdraw',amount:Number(x.amount)||0,label:x.type==='deposit'?'Пополнение':'Вывод'}));trades.forEach(t=>{const p=pnlOf(t),d=tradeDate(t);if(d&&p!==0)a.push({date:d,type:p>0?'profit':'loss',amount:Math.abs(p),label:p>0?'Прибыль по сделке':'Убыток по сделке',pair:t.pair})});return a.filter(x=>x.date).sort((a,b)=>a.date.localeCompare(b.date))}
@@ -725,7 +732,7 @@ const saveV10=save;
 save=function(){saveV10();saveV11()};
 /* Ensure V11 data is included in backup files */
 const exportV10=exportData;
-exportData=function(){const payload={version:12,currency,initialBalance,trades,transactions,recentPairs,customPairs,goal,goalArchive,exportedAt:new Date().toISOString()},blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='trading-journal-v12-backup.json';a.click();URL.revokeObjectURL(url)};
+exportData=function(){const payload={version:13,currency,initialBalance,trades,transactions,recentPairs,customPairs,goal,goalArchive,exportedAt:new Date().toISOString()},blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='trading-journal-v13-backup.json';a.click();URL.revokeObjectURL(url)};
 const importV10=importData;
 importData=function(e){const file=e.target.files[0];if(!file)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.trades))throw Error();if(!confirm('Импорт заменит текущий журнал. Продолжить?'))return;trades=d.trades;transactions=Array.isArray(d.transactions)?d.transactions:[];recentPairs=Array.isArray(d.recentPairs)?d.recentPairs.slice(0,8):recentPairs;customPairs=Array.isArray(d.customPairs)?d.customPairs:[];currency=sym[d.currency]?d.currency:currency;initialBalance=Number.isFinite(+d.initialBalance)?+d.initialBalance:0;goal=d.goal||null;goalArchive=Array.isArray(d.goalArchive)?d.goalArchive:[];save();closeModal();render();alert('Журнал восстановлен')}catch(err){alert('Не удалось прочитать файл')} };r.readAsText(file);e.target.value=''};
 /* Re-render extra panels when opening statistics */
@@ -733,6 +740,8 @@ const showV10=show;
 show=function(id){showV10(id);if(id==='stats'){renderMonthlyStats();renderBestDays();renderBalanceChart()}};
 renderGoal();
 /* ================= END V11 ================= */
+/* V13 startup: run only after all month/chart state has initialized */
+show('home');
 
 </script>
 </body>
