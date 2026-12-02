@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Trading Journal V11</title>
+<title>Trading Journal V12</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#03070d;color:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-x:hidden}
@@ -80,8 +80,9 @@ body::before{content:"";position:fixed;inset:0;z-index:-3;background:#03070d url
 </section>
 
 <section id="journal" class="hidden">
-<div class="grid"><div class="card stat"><div class="muted">Пополнил</div><b class="money-green" id="depositsTotal">$ 0.00</b></div><div class="card stat"><div class="muted">Вывел</div><b class="money-red" id="withdrawalsTotal">$ 0.00</b></div></div>
-<div class="card"><div class="muted">Осталось</div><div class="balance money-blue" id="remaining">$ 0.00</div><div class="pnl" id="journalPnl">P&L: $ 0.00</div></div>
+<div class="card" style="padding:12px 14px;margin-bottom:8px"><div class="row"><div class="muted">Период операций</div><div class="muted small">Суммы за выбранный месяц</div></div><select id="journalMonthSelect" onchange="setJournalMonth(this.value)" style="margin-top:8px"></select></div>
+<div class="grid"><div class="card stat"><div class="muted">Пополнил за месяц</div><b class="money-green" id="depositsTotal">$ 0.00</b></div><div class="card stat"><div class="muted">Вывел за месяц</div><b class="money-red" id="withdrawalsTotal">$ 0.00</b></div></div>
+<div class="card"><div class="muted">Осталось</div><div class="balance money-blue" id="remaining">$ 0.00</div><div class="pnl" id="journalPnl">P&L за всё время: $ 0.00</div></div>
 <div class="grid"><button class="primary" onclick="openTransaction('deposit')">➕ Пополнил</button><button class="ghost" onclick="openTransaction('withdraw')">➖ Вывел</button></div>
 <div class="filters" id="filters"><button class="active" onclick="setFilter('ALL',this)">Все</button><button onclick="setFilter('WIN',this)">WIN</button><button onclick="setFilter('LOSS',this)">LOSS</button><button onclick="setFilter('BUY',this)">BUY</button><button onclick="setFilter('SELL',this)">SELL</button><button onclick="setFilter('WAIT',this)">WAIT</button></div>
 <div id="trades"></div><div class="section-title">Операции</div><div id="transactions"></div>
@@ -370,7 +371,7 @@ function render(){
   document.getElementById("balance").textContent=money(balance);
   const returnPct=initialBalance!==0?((balance-initialBalance)/Math.abs(initialBalance))*100:0, rp=document.getElementById("returnPct");
   rp.textContent=(returnPct>=0?"+":"")+returnPct.toFixed(2)+"% за всё время";rp.className="return-pct "+(returnPct>=0?"pos":"neg");
-  document.getElementById("pnl").textContent="P&L: "+money(pnl);document.getElementById("count").textContent=trades.length;document.getElementById("wins").textContent=wins.length;document.getElementById("losses").textContent=losses.length;document.getElementById("profit").textContent=money(profit);document.getElementById("loss").textContent=money(loss);document.getElementById("depositsTotal").textContent=money(tt.dep);document.getElementById("withdrawalsTotal").textContent=money(tt.wit);document.getElementById("remaining").textContent=money(balance);document.getElementById("journalPnl").textContent="P&L: "+money(pnl);
+  document.getElementById("pnl").textContent="P&L: "+money(pnl);document.getElementById("count").textContent=trades.length;document.getElementById("wins").textContent=wins.length;document.getElementById("losses").textContent=losses.length;document.getElementById("profit").textContent=money(profit);document.getElementById("loss").textContent=money(loss);renderJournalMonthSummary();document.getElementById("remaining").textContent=money(balance);document.getElementById("journalPnl").textContent="P&L за всё время: "+money(pnl);
   const pf=loss?profit/loss:null;document.getElementById("pf").textContent=pf?pf.toFixed(2):"—";document.getElementById("pf2").textContent=pf?pf.toFixed(2):"—";
   let s=0;for(const t of trades){if(t.result==="WIN")s++;else break}document.getElementById("streak").textContent=s?s+" WIN":"—";
   renderJournal();renderTransactions();renderBestDays();
@@ -671,7 +672,29 @@ document.addEventListener("visibilitychange",()=>{
   }
 });
 
-/* ================= TRADING JOURNAL V11 ================= */
+
+/* Monthly deposit/withdrawal totals in the Journal tab. Balance remains cumulative. */
+let journalMonth = localStorage.getItem('tj_journalMonth') || isoLocal(new Date()).slice(0,7);
+function setJournalMonth(key){
+  if(!/^\d{4}-\d{2}$/.test(key)) return;
+  journalMonth=key; localStorage.setItem('tj_journalMonth',key); renderJournalMonthSummary();
+}
+function renderJournalMonthSummary(){
+  const sel=document.getElementById('journalMonthSelect');
+  if(!sel) return;
+  const keys=[...new Set([isoLocal(new Date()).slice(0,7),...transactions.map(x=>(x.date||'').slice(0,7)).filter(x=>/^\d{4}-\d{2}$/.test(x))])].sort().reverse();
+  if(!keys.includes(journalMonth)) journalMonth=keys[0];
+  const old=sel.value;
+  sel.innerHTML=keys.map(k=>{const [y,m]=k.split('-').map(Number);return `<option value="${k}">${monthNames[m-1]} ${y}</option>`}).join('');
+  sel.value=keys.includes(old)&&old===journalMonth?old:journalMonth;
+  const monthTx=transactions.filter(x=>(x.date||'').slice(0,7)===journalMonth);
+  const dep=monthTx.filter(x=>x.type==='deposit').reduce((a,x)=>a+(Number(x.amount)||0),0);
+  const wit=monthTx.filter(x=>x.type==='withdraw').reduce((a,x)=>a+(Number(x.amount)||0),0);
+  document.getElementById('depositsTotal').textContent=money(dep);
+  document.getElementById('withdrawalsTotal').textContent=money(wit);
+}
+
+/* ================= TRADING JOURNAL V12 ================= */
 let chartPeriod=1,chartOffset=0;
 let goal=JSON.parse(localStorage.getItem('tj11_goal')||'null');
 let goalArchive=JSON.parse(localStorage.getItem('tj11_goalArchive')||'[]');
@@ -702,7 +725,7 @@ const saveV10=save;
 save=function(){saveV10();saveV11()};
 /* Ensure V11 data is included in backup files */
 const exportV10=exportData;
-exportData=function(){const payload={version:11,currency,initialBalance,trades,transactions,recentPairs,customPairs,goal,goalArchive,exportedAt:new Date().toISOString()},blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='trading-journal-v11-backup.json';a.click();URL.revokeObjectURL(url)};
+exportData=function(){const payload={version:12,currency,initialBalance,trades,transactions,recentPairs,customPairs,goal,goalArchive,exportedAt:new Date().toISOString()},blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='trading-journal-v12-backup.json';a.click();URL.revokeObjectURL(url)};
 const importV10=importData;
 importData=function(e){const file=e.target.files[0];if(!file)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.trades))throw Error();if(!confirm('Импорт заменит текущий журнал. Продолжить?'))return;trades=d.trades;transactions=Array.isArray(d.transactions)?d.transactions:[];recentPairs=Array.isArray(d.recentPairs)?d.recentPairs.slice(0,8):recentPairs;customPairs=Array.isArray(d.customPairs)?d.customPairs:[];currency=sym[d.currency]?d.currency:currency;initialBalance=Number.isFinite(+d.initialBalance)?+d.initialBalance:0;goal=d.goal||null;goalArchive=Array.isArray(d.goalArchive)?d.goalArchive:[];save();closeModal();render();alert('Журнал восстановлен')}catch(err){alert('Не удалось прочитать файл')} };r.readAsText(file);e.target.value=''};
 /* Re-render extra panels when opening statistics */
